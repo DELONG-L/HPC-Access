@@ -1,0 +1,9 @@
+# Copy into your personal SSH config only after filling administrator-provided values.
+# Preserve existing entries. Never commit your filled configuration to this package.
+Host research-hpc
+    HostName REPLACE_WITH_ADMINISTRATOR_PROVIDED_HOST
+    User REPLACE_WITH_YOUR_USERNAME
+    Port 22
+    ServerAliveInterval 30
+    ServerAliveCountMax 3
+# Set IdentityFile locally only if your administrator's setup needs a non-default key.
