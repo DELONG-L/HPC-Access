@@ -7,3 +7,38 @@ Host research-hpc
     ServerAliveInterval 30
     ServerAliveCountMax 3
 # Set IdentityFile locally only if your administrator's setup needs a non-default key.
+
+# Optional: a destination reached through a permitted jump host.
+# All values are placeholders. Keep both private keys on this computer.
+Host research-jump
+    HostName REPLACE_WITH_JUMP_HOST
+    User REPLACE_WITH_JUMP_USERNAME
+    IdentityFile ~/.ssh/REPLACE_WITH_JUMP_KEY
+    IdentitiesOnly yes
+    BatchMode yes
+    ConnectTimeout 8
+    StrictHostKeyChecking yes
+    ForwardAgent no
+
+Host research-pbs
+    HostName REPLACE_WITH_INTERNAL_LOGIN_HOST
+    User REPLACE_WITH_DESTINATION_USERNAME
+    IdentityFile ~/.ssh/REPLACE_WITH_DESTINATION_KEY
+    IdentitiesOnly yes
+    ProxyJump research-jump
+    ForwardAgent no
+    ConnectTimeout 8
+    StrictHostKeyChecking yes
+    ServerAliveInterval 30
+    ServerAliveCountMax 3
+
+# Optional explicit campus/VPN route to the same destination.
+Host research-pbs-direct
+    HostName REPLACE_WITH_INTERNAL_LOGIN_HOST
+    User REPLACE_WITH_DESTINATION_USERNAME
+    IdentityFile ~/.ssh/REPLACE_WITH_DESTINATION_KEY
+    IdentitiesOnly yes
+    ProxyJump none
+    ForwardAgent no
+    ConnectTimeout 8
+    StrictHostKeyChecking yes
