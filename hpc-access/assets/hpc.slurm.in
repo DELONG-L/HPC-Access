@@ -1,0 +1,102 @@
+#!/bin/bash
+#SBATCH --job-name={{JOB_NAME}}
+#SBATCH --partition=gpu
+#SBATCH --account=research
+#SBATCH --qos={{QOS}}
+#SBATCH --gres=gpu:{{GPU_COUNT}}
+#SBATCH --cpus-per-task={{CPU_COUNT}}
+#SBATCH --mem={{MEMORY}}
+#SBATCH --time={{TIME_LIMIT}}
+#SBATCH --output={{PROJECT_DIR}}/runs/{{EXP_ID}}/logs/slurm-%j.out
+#SBATCH --error={{PROJECT_DIR}}/runs/{{EXP_ID}}/logs/slurm-%j.err
+
+set -euo pipefail
+: "${SLURM_JOB_ID:?Use the scheduler with a rendered script}"
+
+PROJECT_DIR="{{PROJECT_DIR}}"
+EXP_ID="{{EXP_ID}}"
+ENV_NAME="{{CONDA_ENV}}"
+[[ "$PROJECT_DIR" == /* && "$EXP_ID" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]] || exit 2
+RUN_DIR="$PROJECT_DIR/runs/$EXP_ID"
+export PROJECT_DIR RUN_DIR EXP_ID
+mkdir -p "$RUN_DIR/logs" "$RUN_DIR/results"
+MANIFEST="$RUN_DIR/run-${SLURM_JOB_ID}.manifest"
+(set -C; : > "$RUN_DIR/run-start.txt") || { echo "Existing attempt" >&2; exit 2; }
+phase=prepare
+finish() {
+  local rc=$?
+  trap - EXIT
+  printf 'last_phase=%s\nexit_code=%s\nfinished_at=%s\n' "$phase" "$rc" "$(date -u +%FT%TZ)" >> "$MANIFEST"
+  exit "$rc"
+}
+trap finish EXIT
+{
+  echo "backend=hpc-cyber"
+  echo "scheduler=slurm"
+  echo "job_id=$SLURM_JOB_ID"
+  echo "run_id=$EXP_ID"
+  echo "run_dir=$RUN_DIR"
+  echo "results_dir=$RUN_DIR/results"
+  echo "environment=$ENV_NAME"
+  echo "host=$(hostname)"
+  echo "started_at=$(date -u +%FT%TZ)"
+  echo "code_revision={{CODE_REVISION}}"
+  echo "git_commit=$(git -C "$PROJECT_DIR" rev-parse HEAD 2>/dev/null || echo unavailable)"
+  echo "requested_gpus={{GPU_COUNT}}"
+  echo "requested_cpus={{CPU_COUNT}}"
+  echo "requested_mem={{MEMORY}}"
+  echo "walltime={{TIME_LIMIT}}"
+  echo "cuda_visible_devices=${CUDA_VISIBLE_DEVICES-unset}"
+  echo "queue=${SLURM_JOB_PARTITION-gpu}"
+  echo "qos={{QOS}}"
+  nvidia-smi -L || true
+} > "$MANIFEST"
+
+# Each entry is a required nonempty file relative to this attempt's results/.
+check_results() {
+  local rel dest base
+  base=$(realpath "$RUN_DIR/results") || return 1
+  [[ "$base" == "$(realpath "$RUN_DIR")/results" ]] || return 1
+  [[ "$1" != after || ! -e "$MANIFEST.sha256" ]] || return 1
+  while IFS= read -r rel; do
+    [[ -n "$rel" && "$rel" != /* && "/$rel/" != */../* ]] || return 1
+    dest="$base/$rel"
+    if [[ "$1" == before ]]; then
+      if [[ -e "$dest" || -L "$dest" ]]; then echo "Existing result: $rel" >&2; return 1; fi
+      continue
+    fi
+    [[ -f "$dest" && -s "$dest" && ! -L "$dest" ]] || { echo "Missing result: $rel" >&2; return 1; }
+    [[ "$(realpath "$dest")" == "$base/"* ]] || return 1
+    sha256sum "$dest" >> "$MANIFEST.sha256" || return 1
+  done <<'REQUIRED_FILES'
+{{EXPECTED_RESULTS}}
+REQUIRED_FILES
+}
+
+check_results before
+phase=setup
+cd "$PROJECT_DIR"
+if [[ -f "$HOME/miniconda3/etc/profile.d/conda.sh" ]]; then
+  source "$HOME/miniconda3/etc/profile.d/conda.sh"
+elif [[ -f "$HOME/anaconda3/etc/profile.d/conda.sh" ]]; then
+  source "$HOME/anaconda3/etc/profile.d/conda.sh"
+else
+  echo "Conda initialization script not found" >&2
+  exit 2
+fi
+conda activate "$ENV_NAME"
+echo setup_exit=0 >> "$MANIFEST"
+
+phase=run
+set +e
+(
+  set -e
+  {{RUN_COMMAND}}
+)
+rc=$?
+set -e
+echo "run_exit=$rc" >> "$MANIFEST"
+(( rc == 0 )) || exit "$rc"
+phase=verify
+check_results after
+phase=complete

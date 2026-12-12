@@ -6,7 +6,7 @@ Read the project's experiment protocol and existing execution notes. Determine a
 
 Choose a verified partition, optional account/QOS, CPU count, host memory, time limit, and GPU request appropriate to this installation. GPU request syntax and type labels vary; do not add unverified GPU types or fixed limits to the template.
 
-Copy `assets/slurm-job.sh` into the project's run directory. Configure the environment and entrypoint, set the output directory, and create the log directory before `sbatch` (Slurm opens logs before executing the script). Use a fresh run directory for a new attempt. Set `--output` and `--error` explicitly and record the final submission command.
+For the group template use [run lifecycle](run-lifecycle.md). For a custom cluster copy `assets/slurm-job.sh` into the project's run directory. Configure the environment and entrypoint, set the output directory, and create the log directory before `sbatch` (Slurm opens logs before executing the script). Use a fresh run directory for a new attempt. Set `--output` and `--error` explicitly and record the final submission command.
 
 The template's `RUN_DIR` must already be an absolute existing directory. It refuses to reuse a directory with a run record. The script records process exit and runtime context; the project supplies any scientific result checks.
 

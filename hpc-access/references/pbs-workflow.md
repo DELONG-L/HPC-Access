@@ -1,12 +1,12 @@
 # PBS execution and records
 
-Use these commands for a verified PBS Pro/OpenPBS-style destination, including installations such as CETUS. Obtain queue names, resource syntax, account requirements, and permissions from that installation; none are built into this package.
+Use these commands for a verified PBS Pro/OpenPBS-style destination, including installations such as CETUS. Obtain queue names, resource syntax, account requirements, and permissions from that installation; verify the group defaults against live policy.
 
 ## Prepare and submit
 
 Read the project's protocol and inspect current state with `qstat -Q` and, for the selected queue, `qstat -Qf QUEUE`. Queue visibility alone does not establish submission entitlement. Check filesystem permissions independently of queue ACLs. Use a confirmed writable project or home directory for durable outputs.
 
-Copy `assets/pbs-job.sh` into a fresh run directory and replace its guard with the project environment and command. Set an absolute existing `RUN_DIR` within the reviewed script or export that specific value through the site's supported submission options. Set the working directory explicitly; do not assume the job starts in the submission directory. Create output/log directories before submission.
+For the group template use [run lifecycle](run-lifecycle.md). For a custom cluster copy `assets/pbs-job.sh` into a fresh run directory and replace its guard with the project environment and command. Set an absolute existing `RUN_DIR` within the reviewed script or export that specific value through the site's supported submission options. Set the working directory explicitly; do not assume the job starts in the submission directory. Create output/log directories before submission.
 
 Choose the queue, CPU count, memory, GPU count, wall time, and stdout/stderr paths from live site policy. Record the exact `qsub` command and its returned job ID. Do not submit until the user's task authorizes execution. Run GPU and long CPU work through PBS, including diagnostics that use compute resources.
 

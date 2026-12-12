@@ -1,55 +1,51 @@
-# HPC-Access
+# HPC Access
 
-通过个人 SSH 配置使用 Slurm 或 PBS HPC 的 Codex Skill。[English](README.md)
-
-用于连接检查、文件传输、环境准备、授权范围内的作业提交、监控和结果取回。支持 Tailscale、学校 VPN、已获准的直接连接及 SSH 跳板。跳板能访问目标集群内网时，本机无需连接 VPN。仓库不包含实际服务器地址、账号、凭据或固定的分区与 QOS 配置。
+通过 Codex 使用课题组的 Linux HPC（Slurm）和 CETUS（PBS）。有其中一个账户就能开始使用，拿到另一个账户后可以随时补充。[English](README.md) · [版本记录](CHANGELOG.md)
 
 ## 安装
 
-访问仓库需要具有权限的 GitHub 账号。
+获得私有仓库访问权限后，把下面这段话发给 Codex。
 
-可以将下面的指令发送给 Codex：
+> 请从 https://github.com/DELONG-L/HPC-Access 的 hpc-access/ 目录安装技能。如果已经安装同名技能，请先保留现有版本，等我确认后再替换。安装时不要连接集群或提交作业。
 
-> 请从 https://github.com/DELONG-L/HPC-Access 的 hpc-access/ 目录安装 hpc-access Skill。先阅读当前项目说明，检查本地是否已有同名 Skill；已有版本先保留，只有在我明确同意替换后才覆盖。安装后说明保存位置和当前客户端刷新技能列表的方法。本次不连接服务器，也不提交作业。
+手动安装时，将整个 `hpc-access/` 目录复制到技能目录，通常是 `~/.codex/skills/`。请保留其中的配置文件和脚本。连接工具需要 Python 3.9 或更高版本及 OpenSSH，集群作业脚本使用 Bash。无需安装其他技能。
 
-手动安装时，克隆仓库，将其中的 **hpc-access/** 目录复制到 Codex 的技能目录，通常是 `~/.codex/skills/`。已有同名目录时，先比较内容再决定如何保留或替换。这个通用包与包含私有连接信息的版本可能不同，不要直接覆盖。
+## 第一次使用
 
-## 连接配置
+如果你目前只有 Linux HPC 账户，可以先把下面的用户名替换成自己的，再发给 Codex。
 
-从管理员处取得网络访问方式、服务器地址、自己的用户名和主机指纹。参考 [SSH 配置模板](hpc-access/assets/ssh-config.example)，在本机填写并保存；填写后的配置不要提交到此仓库。实际登录密钥也不放进 Skill。
+> 用 $hpc-access 配置我的 Linux HPC 账户 HPC_USER，检查 Slurm 访问权限，先不要提交作业。
 
-完成平时的网络和 SSH 设置后，向 Codex 说明本次要使用的别名、网络方式、项目目录和任务，例如：
+拿到 CETUS 账户后，再发下面这句话。
 
-> 请使用 $hpc-access，检查我通过学校 VPN 配置的 research-hpc SSH 别名，为当前项目准备一次小规模 Slurm 作业。读取当前资源限制，给出上传清单和作业脚本，暂时不要提交。
+> 用 $hpc-access 添加我的 CETUS 账户 CETUS_USER，保留原来的 Linux HPC 设置，检查 cyber 队列。
 
-只读连接检查：
+使用自己的本机 SSH 密钥。如果密钥不在默认位置，只需告诉 Codex 文件路径。不要发送私钥内容、密码或令牌。技能把配置保存在 `~/.ssh/hpc-access/`，保留原来的 SSH 配置。安装技能不会自动获得网络或集群权限。
+
+## CETUS 连接顺序
+
+| 优先级 | 连接方式 | 主节点别名 | 备用节点别名 |
+| --- | --- | --- | --- |
+| 1 | 经 Tailscale 连接 Linux HPC 跳板 | `cetus` | `cetus-backup` |
+| 2 | 经 Tailscale 使用 Windows TCP 转发 | `cetus-tcp` | `cetus-tcp-backup` |
+| 3 | 校园网或已连接的学校 VPN | `cetus-direct` | `cetus-backup-direct` |
+
+每条路径先检查主节点。只配置了 CETUS 时，技能从 Windows TCP 转发开始检查，无需 Windows 账户或跳板密钥。所有路径均使用本人的 CETUS 凭据。自动选择路径只进行只读检查。认证、主机密钥或调度器出错时会停止。明确指定路径后不会改走其他路径，也不会自动重提或迁移作业。
+
+## 命令行使用
+
+在仓库根目录按需执行。只配置自己已有的账户。自动检查需要非交互式 SSH，使用加密私钥时请先在本机解锁。
 
 ```bash
-bash hpc-access/scripts/check_connection.sh --ssh-alias research-hpc --network vpn
+python3 hpc-access/scripts/cluster.py configure --hpc-user HPC_USER
+python3 hpc-access/scripts/cluster.py snapshot hpc
+python3 hpc-access/scripts/cluster.py configure --cetus-user CETUS_USER
+python3 hpc-access/scripts/cluster.py check cetus
+python3 hpc-access/scripts/cluster.py check cetus --route tcp --node 2
 ```
 
-使用 Tailscale 时将网络参数改为 `tailscale`；管理员允许直接连接时才使用 `direct`。连接失败后不会自动更换网络或服务器。检查通过说明 SSH 与所选调度器命令可用，还需要分别确认目录权限、作业权限和实际运行环境。
+检查成功后，用返回的 `selected_alias` 连接。例如返回 `cetus-tcp` 时，执行 `ssh -F ~/.ssh/hpc-access/ssh.conf cetus-tcp`。移动或升级技能后，可单独运行 `configure` 刷新配置。[连接指南](hpc-access/references/connection.md)介绍了自定义密钥、共享设备地址、文件传输和旧版 `check_connection.sh` 接口。
 
-通过 Tailscale 跳板检查 PBS 集群：
+提交任务前请按[作业指南](hpc-access/references/run-lifecycle.md)核对队列规则和授权范围，清理临时目录前核实结果。可以运行 `python3 -m unittest discover -s tests -v` 执行本地模拟测试。
 
-```bash
-bash hpc-access/scripts/check_connection.sh \
-  --ssh-alias research-pbs --network tailscale --scheduler pbs \
-  --jump-alias research-jump --queue YOUR_QUEUE
-```
-
-目标别名已配置 `ProxyJump` 时可以省略跳板参数。网络参数描述本机到第一跳的连接方式；验证 VPN 时应使用独立的直连别名，不能把跳板可达当成 VPN 已连接。跳板只转发 SSH，PBS 命令在目标集群执行，私钥保留在本机。
-
-## 作业与结果
-
-[Slurm 作业模板](hpc-access/assets/slurm-job.sh) 和 [PBS 作业模板](hpc-access/assets/pbs-job.sh) 默认会停止，需先填写项目环境与执行入口。为每次运行准备新的绝对路径 `RUN_DIR`，提交前创建日志目录，并按实际集群配置设置资源参数。
-
-模板记录作业编号、开始结束时间、进程退出码等信息。结果是否有效还需要项目自己的检查。失败重试时保留原有记录，不覆盖上一轮输出。
-
-现支持 Slurm 与 PBS；原有 Slurm 命令保持兼容，PBS 需显式指定调度器。队列、资源和目录权限按实际集群检查，不会自动切换连接路径或迁移实验。工具不提供账号或计算权限，安装完成不会自动提交任务。
-
-## 检查范围
-
-仓库测试使用模拟命令和临时文件，检查参数、网络与跳板选择、调度器分流、失败处理和两种模板保护；不会提交真实作业。使用者仍应在自己的环境中完成连接检查，再按已确认的资源需求进行小规模运行。
-
-许可证：[MIT](LICENSE)。
+此私有仓库包含组内服务器地址和 SSH 主机公钥。请勿公开组内配置，也不要将个人配置提交到仓库。[MIT 许可证](LICENSE)

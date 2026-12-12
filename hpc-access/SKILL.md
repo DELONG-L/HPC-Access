@@ -1,41 +1,33 @@
 ---
 name: hpc-access
-description: Connect to a configured Slurm or PBS HPC through a personal SSH alias, prepare file transfers and environments, submit authorized jobs, and inspect logs and results. Use for cluster access, SSH jump-host connections, and job operations; does not configure VPN credentials or migrate experiments automatically.
+description: Use the group's Linux HPC (Slurm) and CETUS (PBS) for connection and resource checks, file transfers, authorized job submission, monitoring, recovery and results. Supports Linux SSH jumps, Windows TCP forwarding, campus or VPN, and existing personal Slurm or PBS aliases.
 ---
 
 # HPC Access
 
-Use the user's selected compute backend and scheduler. An SSH jump host is transport only; its scheduler does not determine the destination's scheduler. Connection details live in their personal SSH configuration or explicitly designated private project configuration. This package contains no production endpoints or credentials.
+## Select a destination
 
-## Establish the target
+Respect the user's target and scope. Login, resource discovery and job submission are separate actions. Read project instructions before syncing data or running work. Never turn an installation, planning or status request into a submission.
 
-- Identify the destination SSH alias, scheduler (`slurm` or `pbs`), optional jump alias, network mode (`tailscale`, `vpn`, or `direct`), project directory, and task scope. Read existing project instructions and sync rules first.
-- Honor an explicit target. If an alias is missing or the selected path is unavailable, report that condition; do not substitute another host or scheduler.
-- For Tailscale, inspect the existing network state. A Tailscale jump host with internal access to the destination can remove the need for local VPN; check that route before suggesting VPN. For an explicitly selected VPN route, have the user connect through their normal client if needed. Do not collect or automate VPN credentials.
-- Use `scripts/check_connection.sh --ssh-alias ALIAS --network MODE --scheduler slurm|pbs` (optionally `--jump-alias JUMP` and PBS `--queue NAME`) for a lightweight read-only preflight. It checks destination SSH and the selected scheduler commands; Slurm is the compatibility default. An explicit jump alias gets an SSH-only check, independent of its scheduler. This checks command availability, not submission entitlement or GPU execution.
-- If connection configuration is missing, read [connection.md](references/connection.md). Preserve existing SSH entries and verify the host key through the administrator's trusted channel.
+- Linux HPC uses Slurm. Members can start with just their HPC account.
+- CETUS uses PBS. A Linux HPC account alone cannot log in to CETUS. Use the member's CETUS credentials on every path.
+- A jump host only carries traffic. Never move jobs between clusters when transport fails. For an unspecified platform compare memory needs, data location, queue constraints and reproducibility. Check the relevant accounts only.
+- For a personal alias or a different cluster, preserve the original [custom SSH workflow](references/connection.md#custom-ssh-aliases).
 
-## Prepare work
+## Connect with the group profile
 
-- Distinguish network reachability, login identity, filesystem access, job-submission permissions, and allocated compute. Report only what the check established.
-- Inspect live partitions/queues, resource types, account/QOS or queue ACL access, time limits, and job state when they affect the request. Do not assume the hardware or policy from a template or another user.
-- Keep source code and experimental provenance in the local project. Treat the HPC workspace as an execution copy unless the project explicitly uses a different arrangement.
-- Before transfer, identify source and destination paths, expected files, exclusions, and return scope. Preview transfers when useful; never infer authorization for destination deletion from a sync request.
-- Use a project-specific environment. Record dependency and code versions. Do not modify a shared environment without explicit authorization.
+Run from this skill's directory. Read [connection.md](references/connection.md) on first use, when accounts change, for explicit routes or when a connection fails. Inspect existing settings first. Use the member's specified username and local identity path when known. Ask only for missing account information. Never request passwords, tokens or private key contents. Do not change global SSH settings.
 
-## Run and inspect
+1. For authorized setup, run `python3 scripts/cluster.py configure` with just the accounts available. Later add a second account without replacing the first. The skill requires no Windows login.
+2. Choose one read-only operation. Use `check hpc` or `check cetus` for access, `snapshot hpc` or `snapshot cetus` for resources, and `job BACKEND JOB_ID` for a specific job. Pass these arguments to `python3 scripts/cluster.py`. A snapshot is sufficient as a connection check.
+3. For CETUS, automatically try Linux HPC first when configured, then Windows TCP, then an already available campus/VPN path. Try login01 before login02 on each path. Explicit routes stay fixed. Stop on authentication, identity, access policy, configuration or scheduler errors. Never start a VPN or change host trust automatically.
+4. Report the successful `selected_alias` and use it with the generated `ssh.conf` for subsequent SSH and transfers. Never redirect existing work to another cluster, repeat a submission on a second route or assume a disconnected job failed.
 
-Read only the selected scheduler reference: [slurm-workflow.md](references/slurm-workflow.md) or [pbs-workflow.md](references/pbs-workflow.md). Adapt `assets/slurm-job.sh` or `assets/pbs-job.sh` to the verified target configuration. Never mix Slurm and PBS commands. The template deliberately exits until its run directory and execution entrypoint are configured.
+## Run and recover
 
-- Honor previously authorized execution scope; do not add an approval loop for each ordinary step. A request to prepare or review a job does not authorize submitting it.
-- Use the selected scheduler for GPU and long-running CPU work. Do not launch background training through SSH, `nohup`, `tmux`, or `screen` to avoid scheduler ownership.
-- Use the GPU and other resources requested and allocated to the job. Extra device visibility is not permission to use extra devices.
-- For a new environment or execution path, propose or run a bounded smoke check according to the user's authorized scope before expanding to the full workload.
-- Capture job ID, code revision, configuration, input versions, environment, and output locations. A submitted job ID is not a completed experiment.
-- Combine scheduler status, exit code, application logs, and expected outputs when reporting completion. Keep failed-run evidence and distinguish scientific validation from a runtime check.
-- Cancel only the explicitly scoped job IDs after checking ownership. A failed run is not blanket authorization for unlimited retries or a larger resource request.
-- Return the agreed files and verify the transfer. Preserve important data, checkpoints, and collaborators' work during cleanup; report retention locations and unresolved items.
+Read [Slurm](references/slurm-workflow.md) or [PBS](references/pbs-workflow.md) according to the destination. Consult [run lifecycle](references/run-lifecycle.md) before staging, submitting or resuming a group run. The group defaults in [resources.json](config/resources.json) are planning hints. Check live queue access, allocation, storage and actual site policy.
 
-## Scope
-
-Supports Slurm and PBS Pro/OpenPBS-style commands, with direct or SSH jump-host transport. There is no automatic failover or workload migration. Server addresses, usernames, account names, partition/QOS choices, keys, and network policies are deployment-specific.
+- Keep source and experiment records in the local project. Preview transfer scope. Exclude credentials, environments, caches and unrelated outputs. Never use deletion flags without explicit scope.
+- Use the scheduler for GPU and long-running compute. Keep application usage within the allocation. Do not run training on a login host or evade scheduling with background processes.
+- Preserve the authorized budget and scope. Reuse matching deployments and immutable inputs. Reconcile earlier attempts before submitting. Capture the full scheduler ID and evidence paths.
+- Confirm ownership and current state before an authorized cancellation, then verify the result. Check scheduler status, logs, exit codes and required artifacts independently before claiming completion. Retain failed-run evidence.

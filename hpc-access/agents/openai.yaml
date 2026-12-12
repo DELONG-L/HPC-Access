@@ -1,4 +1,4 @@
 interface:
   display_name: "HPC Access"
-  short_description: "Use personal SSH access for Slurm and PBS jobs"
-  default_prompt: "Use $hpc-access to inspect my configured HPC and selected scheduler and prepare a small job within my authorized scope."
+  short_description: "Check Linux HPC and CETUS and manage Slurm or PBS jobs"
+  default_prompt: "Use $hpc-access to check my chosen cluster and report the route and scheduler without submitting jobs."

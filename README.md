@@ -1,62 +1,51 @@
-# HPC-Access
+# HPC Access
 
-A portable Codex skill for using Slurm or PBS HPC through your own SSH configuration. [中文说明](README.zh-CN.md)
-
-The skill supports connection checks, project transfers, environment preparation, authorized job submission, monitoring, and result collection. Network access can use Tailscale, a school VPN, a permitted direct route, or an SSH jump host. A jump host with internal cluster access can remove the need for local VPN. The package contains no server addresses, account names, credentials, fixed partitions, or institution-specific QOS policies.
+Use the group's Linux HPC with Slurm and CETUS with PBS from Codex. Start with either account and add the other later. [中文说明](README.zh-CN.md) · [Changes](CHANGELOG.md)
 
 ## Install
 
-Repository access requires an authorized GitHub account.
+You need access to this private repository. Ask Codex:
 
-Give Codex this request:
+> Install the hpc-access skill from the hpc-access/ directory of https://github.com/DELONG-L/HPC-Access. Preserve any existing installation unless I approve replacement. Do not connect to a cluster or submit a job during installation.
 
-> Install the `hpc-access` skill from the `hpc-access/` directory of https://github.com/DELONG-L/HPC-Access. Read the current instructions first, inspect any existing skill with the same name, and preserve it unless I explicitly authorize replacement. After installation, report the installed location and how to refresh discovery in my current client. Do not connect to a server or submit jobs during installation.
+For manual installation, copy the entire `hpc-access/` directory into your skills directory, usually `~/.codex/skills/`. Keep the bundled config and scripts together. The group tools use Python 3.9+ and OpenSSH. Job helpers use Bash on the cluster. Other skills are optional.
 
-Manual installation: clone this repository, then copy **only `hpc-access/`** into your Codex skills directory (usually `~/.codex/skills/`). If that folder already exists, compare the versions and choose how to keep or replace it before copying. This portable package must not silently overwrite an existing installation with local cluster settings.
+## First use
 
-## Configure and use
+If you only have a Linux HPC account, start there. Replace the example username with yours.
 
-1. Obtain your network access, endpoint, personal username, and host-key fingerprint from the administrator.
-2. Configure your personal SSH alias using [ssh-config.example](hpc-access/assets/ssh-config.example). Store the filled configuration locally, outside this repository.
-3. Complete normal network and SSH setup; then ask Codex to use `$hpc-access` with the alias, network mode, project directory, and intended task.
+> Use $hpc-access to configure my Linux HPC account HPC_USER and check my Slurm access. Do not submit a job.
 
-Example:
+When you get a CETUS account:
 
-> Use $hpc-access to check my `research-hpc` alias through my school VPN and prepare a small Slurm job for the current project. Inspect current resource policy, show the transfer plan and script, and do not submit yet.
+> Use $hpc-access to add my CETUS account CETUS_USER, keep my Linux HPC settings and check the cyber queue.
 
-The read-only helper can also be run directly:
+Use your existing local SSH identity. For a nondefault key, give Codex the file path only. Never send a private key, password or token. The generated profile stays under `~/.ssh/hpc-access/`. It leaves your main SSH config intact. Installation grants no cluster or network permissions.
 
-```bash
-bash hpc-access/scripts/check_connection.sh --ssh-alias research-hpc --network vpn
-```
+## How CETUS connects
 
-Use `tailscale` or `direct` only when that is your selected network path. The helper requires existing noninteractive SSH access and a trusted host key. It does not log in to VPNs or change configuration. Successful preflight does not establish compute entitlement or validate a GPU workload.
+| Priority | Path | Login01 alias | Login02 alias |
+| --- | --- | --- | --- |
+| 1 | Linux HPC over Tailscale | `cetus` | `cetus-backup` |
+| 2 | Windows TCP over Tailscale | `cetus-tcp` | `cetus-tcp-backup` |
+| 3 | Campus or an already connected VPN | `cetus-direct` | `cetus-backup-direct` |
 
-For a PBS destination reached through a Tailscale jump host:
+Each path checks the primary login node first. A CETUS-only profile starts with Windows TCP, which needs no Windows account or relay key. Every path authenticates to CETUS with your own credentials. Automatic selection uses read-only probes and stops on authentication, trust or scheduler errors. An explicit route stays fixed. No job is replayed or moved between clusters.
 
-```bash
-bash hpc-access/scripts/check_connection.sh \
-  --ssh-alias research-pbs --network tailscale --scheduler pbs \
-  --jump-alias research-jump --queue YOUR_QUEUE
-```
+## Command line
 
-The jump alias can be omitted when `ProxyJump` is already configured. The network mode describes the first hop. To check a VPN path, use a separate direct alias; a working jump route does not verify VPN status. See [connection setup](hpc-access/references/connection.md).
-
-## Job templates
-
-[slurm-job.sh](hpc-access/assets/slurm-job.sh) and [pbs-job.sh](hpc-access/assets/pbs-job.sh) deliberately stop until you add the project's environment and execution command. Each expects a fresh absolute `RUN_DIR`, records start/exit information, and refuses to overwrite an earlier run record. Request resources and log paths according to the cluster's actual policy; create the log directory before submitting.
-
-Select the scheduler explicitly for PBS; existing Slurm helper calls remain compatible. PBS queue and resource policy are site-specific. There is no automatic fallback or experiment migration. It does not install cluster software, grant access, or submit work on its own.
-
-## Validation
+From the repository root, use only commands for accounts you have. These checks need noninteractive SSH. Unlock your SSH agent first if required.
 
 ```bash
-python3 -m unittest discover -s tests -v
-bash -n hpc-access/scripts/check_connection.sh
-bash -n hpc-access/assets/slurm-job.sh
-bash -n hpc-access/assets/pbs-job.sh
+python3 hpc-access/scripts/cluster.py configure --hpc-user HPC_USER
+python3 hpc-access/scripts/cluster.py snapshot hpc
+python3 hpc-access/scripts/cluster.py configure --cetus-user CETUS_USER
+python3 hpc-access/scripts/cluster.py check cetus
+python3 hpc-access/scripts/cluster.py check cetus --route tcp --node 2
 ```
 
-Tests use local mock commands and temporary files. They check argument handling, network-mode selection, jump routing, scheduler selection, connection failure, and both template guards; they do not launch cluster jobs. Report live checks separately.
+After a successful check, use its `selected_alias` with the generated profile. For example, if the result is `cetus-tcp`, run `ssh -F ~/.ssh/hpc-access/ssh.conf cetus-tcp`. Run `configure` again without arguments after moving or updating the skill. The [connection guide](hpc-access/references/connection.md) covers custom keys, shared device addresses, transfers and the original `check_connection.sh` interface.
 
-License: [MIT](LICENSE).
+For compute, follow the [group job workflow](hpc-access/references/run-lifecycle.md). Verify live queue rules, submit only within the user's scope, and check results before cleanup. To run the local mock tests use `python3 -m unittest discover -s tests -v`.
+
+This private package includes group endpoints and SSH server public keys. Keep local profiles outside Git and keep the group configuration private. [MIT license](LICENSE).

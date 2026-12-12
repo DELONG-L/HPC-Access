@@ -1,0 +1,164 @@
+#!/bin/bash
+#PBS -N {{JOB_NAME}}
+#PBS -q cyber
+#PBS -l select=1:ncpus={{CPU_COUNT}}:mem={{MEMORY}}:ngpus={{GPU_COUNT}}
+#PBS -l walltime={{TIME_LIMIT}}
+#PBS -j oe
+#PBS -o {{PROJECT_DIR}}/runs/{{EXP_ID}}/logs/pbs-output.log
+
+set -euo pipefail
+: "${PBS_JOBID:?Use the scheduler with a rendered script}"
+
+PROJECT_DIR="{{PROJECT_DIR}}"
+EXP_ID="{{EXP_ID}}"
+ENV_NAME="{{CONDA_ENV}}"
+[[ "$PROJECT_DIR" == /* && "$EXP_ID" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]] || exit 2
+RUN_DIR="$PROJECT_DIR/runs/$EXP_ID"
+export PROJECT_DIR RUN_DIR EXP_ID
+mkdir -p "$RUN_DIR/logs" "$RUN_DIR/results"
+MANIFEST="$RUN_DIR/run-${PBS_JOBID}.manifest"
+(set -C; : > "$RUN_DIR/run-start.txt") || { echo "Existing attempt" >&2; exit 2; }
+phase=prepare
+finish() {
+  local rc=$?
+  trap - EXIT
+  printf 'last_phase=%s\nexit_code=%s\nfinished_at=%s\n' "$phase" "$rc" "$(date -u +%FT%TZ)" >> "$MANIFEST"
+  if [[ -n "${SCRATCH_DIR:-}" && -d "$SCRATCH_DIR" ]]; then
+    echo "Check scratch on $(hostname) before node cleanup: $SCRATCH_DIR" >&2
+  fi
+  exit "$rc"
+}
+trap finish EXIT
+{
+  echo "backend=cetus-cyber"
+  echo "scheduler=pbs"
+  echo "job_id=$PBS_JOBID"
+  echo "run_id=$EXP_ID"
+  echo "run_dir=$RUN_DIR"
+  echo "results_dir=$RUN_DIR/results"
+  echo "environment=$ENV_NAME"
+  echo "host=$(hostname)"
+  echo "started_at=$(date -u +%FT%TZ)"
+  echo "code_revision={{CODE_REVISION}}"
+  echo "git_commit=$(git -C "$PROJECT_DIR" rev-parse HEAD 2>/dev/null || echo unavailable)"
+  echo "requested_gpus={{GPU_COUNT}}"
+  echo "requested_cpus={{CPU_COUNT}}"
+  echo "requested_mem={{MEMORY}}"
+  echo "walltime={{TIME_LIMIT}}"
+  echo "cuda_visible_devices=${CUDA_VISIBLE_DEVICES-unset}"
+  echo "queue=${PBS_QUEUE-cyber}"
+  echo "pbs_gpufile=${PBS_GPUFILE-unset}"
+  if [[ -n "${PBS_GPUFILE:-}" && -r "$PBS_GPUFILE" ]]; then
+    sed 's/^/pbs_gpu=/' "$PBS_GPUFILE"
+  fi
+  qstat -f -F dsv "$PBS_JOBID" 2>/dev/null \
+    | tr '|' '\n' \
+    | grep -E '^(Resource_List.ngpus|exec_vnode)=' \
+    | sed 's/^/pbs_/' || true
+  nvidia-smi -L || true
+} > "$MANIFEST"
+
+GPU_COUNT="{{GPU_COUNT}}"
+[[ "$GPU_COUNT" =~ ^[1-9][0-9]*$ ]] || exit 2
+gpu_inventory=$(nvidia-smi -L 2>/dev/null || true)
+visible_gpu_count=$(printf '%s\n' "$gpu_inventory" | awk 'NF { count++ } END { print count + 0 }')
+binding_count=0
+if [[ -n "${CUDA_VISIBLE_DEVICES:-}" ]]; then
+  binding_count=$(awk -F',' '{ print NF }' <<< "$CUDA_VISIBLE_DEVICES")
+fi
+
+gpu_allocation_note="requested=$GPU_COUNT visible=$visible_gpu_count cuda_binding_count=$binding_count"
+echo "$gpu_allocation_note"
+echo "gpu_allocation_note=$gpu_allocation_note" >> "$MANIFEST"
+
+if (( binding_count == GPU_COUNT )); then
+  echo "CUDA_VISIBLE_DEVICES matches the requested GPU count"
+elif (( visible_gpu_count > GPU_COUNT )); then
+  echo "WARNING: more GPUs are visible than requested. Continuing under the PBS allocation; keep the application limited to $GPU_COUNT GPU(s)." >&2
+elif (( visible_gpu_count < GPU_COUNT )); then
+  echo "WARNING: fewer GPUs are visible than PBS requested; the application may fail and the job should be diagnosed." >&2
+else
+  echo "Visible GPU count matches the PBS request"
+fi
+
+# Each entry is a required nonempty file relative to this attempt's results/.
+check_results() {
+  local rel dest base
+  base=$(realpath "$RUN_DIR/results") || return 1
+  [[ "$base" == "$(realpath "$RUN_DIR")/results" ]] || return 1
+  [[ "$1" != after || ! -e "$MANIFEST.sha256" ]] || return 1
+  while IFS= read -r rel; do
+    [[ -n "$rel" && "$rel" != /* && "/$rel/" != */../* ]] || return 1
+    dest="$base/$rel"
+    if [[ "$1" == before ]]; then
+      if [[ -e "$dest" || -L "$dest" ]]; then echo "Existing result: $rel" >&2; return 1; fi
+      continue
+    fi
+    [[ -f "$dest" && -s "$dest" && ! -L "$dest" ]] || { echo "Missing result: $rel" >&2; return 1; }
+    [[ "$(realpath "$dest")" == "$base/"* ]] || return 1
+    if [[ "$RESULT_MODE" == staged ]]; then
+      cmp -s "$SCRATCH_DIR/results/$rel" "$dest" || { echo "Copy mismatch: $rel" >&2; return 1; }
+    fi
+    sha256sum "$dest" >> "$MANIFEST.sha256" || return 1
+  done <<'REQUIRED_FILES'
+{{EXPECTED_RESULTS}}
+REQUIRED_FILES
+}
+
+check_results before
+phase=setup
+cd "$PROJECT_DIR"
+if [[ -f "$HOME/miniconda3/etc/profile.d/conda.sh" ]]; then
+  source "$HOME/miniconda3/etc/profile.d/conda.sh"
+elif [[ -f "$HOME/anaconda3/etc/profile.d/conda.sh" ]]; then
+  source "$HOME/anaconda3/etc/profile.d/conda.sh"
+else
+  echo "Conda initialization script not found" >&2
+  exit 2
+fi
+conda activate "$ENV_NAME"
+echo setup_exit=0 >> "$MANIFEST"
+
+RESULT_MODE="{{RESULT_MODE}}"
+[[ "$RESULT_MODE" == staged || "$RESULT_MODE" == direct ]] || exit 2
+SCRATCH_DIR=$(mktemp -d "/scratch/cetus.${PBS_JOBID%%.*}.XXXXXXXX")
+readonly SCRATCH_DIR
+export SCRATCH_DIR
+printf 'scratch=%s\nmode=%s\n' "$SCRATCH_DIR" "$RESULT_MODE" >> "$MANIFEST"
+mkdir "$SCRATCH_DIR/results"
+phase=stage_in
+(
+  {{STAGE_IN_COMMAND}}
+)
+echo stage_in_exit=0 >> "$MANIFEST"
+cd "$SCRATCH_DIR"
+
+phase=run
+set +e
+(
+  set -e
+  {{RUN_COMMAND}}
+)
+rc=$?
+set -e
+echo "run_exit=$rc" >> "$MANIFEST"
+
+phase=stage_out
+set +e
+(
+  set -e
+  {{STAGE_OUT_COMMAND}}
+)
+copy_rc=$?
+set -e
+echo "stage_out_exit=$copy_rc" >> "$MANIFEST"
+(( rc == 0 )) || { phase=run; exit "$rc"; }
+(( copy_rc == 0 )) || exit "$copy_rc"
+cd "$RUN_DIR"
+phase=verify
+check_results after
+
+phase=cleanup
+[[ "$SCRATCH_DIR" == /scratch/cetus.* && -d "$SCRATCH_DIR" && ! -L "$SCRATCH_DIR" && -O "$SCRATCH_DIR" ]] || exit 2
+rm -rf -- "$SCRATCH_DIR"
+phase=complete

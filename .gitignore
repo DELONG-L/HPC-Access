@@ -8,3 +8,7 @@ __pycache__/
 /private/
 /work/
 /dist/
+profile.json
+ssh.conf
+probe.conf
+id_*
