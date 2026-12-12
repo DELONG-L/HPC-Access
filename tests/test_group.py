@@ -117,6 +117,6 @@ exit 255
             self.assertEqual(cfg["user"], "student" if index else "alice")
             self.assertEqual(cfg["port"], str(port))
             self.assertEqual(cfg["hostkeyalias"], records[index].split()[0])
-            self.assertEqual(cfg["userknownhostsfile"], str(known))
+            self.assertEqual(cfg["userknownhostsfile"], str((self.config / "known_hosts").resolve()))
             self.assertIn(cfg["stricthostkeychecking"], ("yes", "true"))
             self.assertIn(cfg["batchmode"], ("yes", "true"))

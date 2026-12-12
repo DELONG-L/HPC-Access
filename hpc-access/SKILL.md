@@ -5,6 +5,12 @@ description: Use the group's Linux HPC (Slurm) and CETUS (PBS) for connection an
 
 # HPC Access
 
+## Execution environment
+
+Resolve paths relative to the directory containing this file. Use the local terminal available to your client. The group tools require Python 3.9+ and OpenSSH. Use `python` or `py -3` where appropriate. No vendor-specific API, slash command or other skill is required. Keep client-specific metadata optional.
+
+Run connection checks on the member's authorized workstation with its SSH identities and network access. If the client has no local terminal or runs in a separate cloud sandbox, provide the equivalent local commands and distinguish instructions from verified results. Never move private keys into an agent environment.
+
 ## Select a destination
 
 Respect the user's target and scope. Login, resource discovery and job submission are separate actions. Read project instructions before syncing data or running work. Never turn an installation, planning or status request into a submission.

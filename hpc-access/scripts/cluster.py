@@ -59,7 +59,7 @@ def routes(profile):
             yield alias, route, i, host, node["tcp_port"] if route == "tcp" else 22, name
 
 
-def render(profile, batch=False):
+def render(profile, directory, batch=False):
     lines = [HEADER]
     for alias, route, node, host, port, original in routes(profile):
         service = "cetus" if node else "hpc"
@@ -74,7 +74,7 @@ def render(profile, batch=False):
             lines += [f'    IdentityFile "{safe_path(key)}"', "    IdentitiesOnly yes"]
     if len(lines) == 1:
         raise ValueError("Supply --hpc-user or --cetus-user")
-    lines += ["Host *", f'    UserKnownHostsFile "{safe_path(CONFIG / "known_hosts")}"',
+    lines += ["Host *", f'    UserKnownHostsFile "{safe_path(directory / "known_hosts")}"',
               "    GlobalKnownHostsFile none", "    HostKeyAlgorithms ssh-ed25519",
               "    StrictHostKeyChecking yes", "    UpdateHostKeys no", "    ForwardAgent no",
               "    ConnectTimeout 8", "    ConnectionAttempts 1", "    ServerAliveInterval 30",
@@ -109,9 +109,21 @@ def configure(directory, profile, args):
         if name.endswith("_user") and profile.get(name) != value:
             profile.pop(name.replace("_user", "_key"), None)
         profile[name] = value
-    text = render(profile)
+    text = render(profile, directory)
+    # Different clients may install the same skill in different places.
+    # Never silently replace an existing trust anchor during configuration.
+    pins = directory / "known_hosts"
+    approved = (CONFIG / "known_hosts").read_text(encoding="utf-8")
+    if pins.is_symlink():
+        raise ValueError("Unexpected host key symlink. Verify the profile location")
+    if pins.exists():
+        if pins.read_text(encoding="utf-8") != approved:
+            raise ValueError("Host keys differ. Verify with the administrator before changing trust")
+    else:
+        with pins.open("x", encoding="utf-8") as f:
+            f.write(approved)
     write_file(path, text)
-    write_file(directory / "probe.conf", render(profile, batch=True))
+    write_file(directory / "probe.conf", render(profile, directory, batch=True))
     write_file(directory / "profile.json", json.dumps(profile, indent=2) + "\n")
     print(f"ssh_config={path}")
 
@@ -147,7 +159,12 @@ def remote_command(backend, action, job):
 
 
 def probe(args, profile, path):
-    if any(not file.is_file() or file.read_text(encoding="utf-8") != render(profile, batch)
+    pins = path.parent / "known_hosts"
+    if not pins.is_file():
+        raise ValueError("Run configure to initialize this profile")
+    if pins.is_symlink() or pins.read_text(encoding="utf-8") != (CONFIG / "known_hosts").read_text(encoding="utf-8"):
+        raise ValueError("Host keys differ. Check the installed version and verify with the administrator")
+    if any(not file.is_file() or file.read_text(encoding="utf-8") != render(profile, path.parent, batch)
            for file, batch in [(path, True), (path.parent / "ssh.conf", False)]):
         raise ValueError("Run configure to generate or refresh the managed SSH file")
     command = remote_command(args.backend, args.action, args.job_id)

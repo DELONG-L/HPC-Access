@@ -1,26 +1,48 @@
 # HPC Access
 
-Use the group's Linux HPC with Slurm and CETUS with PBS from Codex. Start with either account and add the other later. [中文说明](README.zh-CN.md) · [Changes](CHANGELOG.md)
+Use the group's Linux HPC (Slurm) and CETUS (PBS) with a local agent or directly from a terminal. Start with either account. [中文说明](README.zh-CN.md) · [Changes](CHANGELOG.md)
 
 ## Install
 
-You need access to this private repository. Ask Codex:
+All clients use the same [SKILL.md](hpc-access/SKILL.md) and scripts. You need access to this private repository, Python 3.9+ and OpenSSH. Run on a workstation with cluster access. A cloud sandbox does not automatically share your local SSH identities or Tailscale connection.
 
-> Install the hpc-access skill from the hpc-access/ directory of https://github.com/DELONG-L/HPC-Access. Preserve any existing installation unless I approve replacement. Do not connect to a cluster or submit a job during installation.
+If your agent can access private GitHub repositories and a local terminal, ask it:
 
-For manual installation, copy the entire `hpc-access/` directory into your skills directory, usually `~/.codex/skills/`. Keep the bundled config and scripts together. The group tools use Python 3.9+ and OpenSSH. Job helpers use Bash on the cluster. Other skills are optional.
+> Install the hpc-access skill from https://github.com/DELONG-L/HPC-Access in this client's personal skills directory. Keep the entire hpc-access/ subdirectory intact. Stop if a skill with this name already exists. Do not connect to a cluster or submit jobs during installation.
+
+Alternatively, replace `claude` in the last command with the appropriate option below. If you have a clone already, run just the last command from its root.
+
+```bash
+git clone https://github.com/DELONG-L/HPC-Access.git
+cd HPC-Access
+python3 install.py --agent claude
+```
+
+| Local client | Option | Install location |
+| --- | --- | --- |
+| [Claude Code](https://code.claude.com/docs/en/skills) | `claude` | `~/.claude/skills/hpc-access/` |
+| [Codex](https://developers.openai.com/api/reference/cli) | `codex` | `~/.agents/skills/hpc-access/` |
+| [Cursor](https://cursor.com/docs/skills) | `cursor` | `~/.cursor/skills/hpc-access/` |
+| [Gemini CLI](https://geminicli.com/docs/cli/using-agent-skills/) | `gemini` | `~/.gemini/skills/hpc-access/` |
+| [GitHub Copilot CLI](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference) | `copilot` | `~/.copilot/skills/hpc-access/` |
+
+Add `--dry-run` to preview the destination. Reload skills or start a new session after installation. Clients that read `~/.agents/skills/` can share a single `--agent shared` installation. Avoid duplicate copies. For other [Agent Skills](https://agentskills.io/specification) clients use `python3 install.py --skills-dir PATH` with the parent skills directory.
+
+Without native skill discovery, point the agent to `hpc-access/SKILL.md` in the clone or use the CLI below. On Windows, substitute `py -3` for `python3` where needed. Job scripts run on the cluster using Bash.
+
+**When upgrading from v2.0.0**, review existing customizations before replacing your skill directory. Run `python3 hpc-access/scripts/cluster.py configure` once with the new version to refresh your profile. Different clients using the same OS account can then reuse that profile.
 
 ## First use
 
 If you only have a Linux HPC account, start there. Replace the example username with yours.
 
-> Use $hpc-access to configure my Linux HPC account HPC_USER and check my Slurm access. Do not submit a job.
+> Use the HPC Access skill to configure my Linux HPC account HPC_USER and check my Slurm access. Do not submit a job.
 
 When you get a CETUS account:
 
-> Use $hpc-access to add my CETUS account CETUS_USER, keep my Linux HPC settings and check the cyber queue.
+> Use the HPC Access skill to add my CETUS account CETUS_USER, keep my Linux HPC settings and check the cyber queue.
 
-Use your existing local SSH identity. For a nondefault key, give Codex the file path only. Never send a private key, password or token. The generated profile stays under `~/.ssh/hpc-access/`. It leaves your main SSH config intact. Installation grants no cluster or network permissions.
+Use your existing local SSH identity. For a nondefault key, give your agent the file path only. Never send a private key, password or token. The generated profile stays under `~/.ssh/hpc-access/`. It leaves your main SSH config intact. Installation grants no cluster or network permissions.
 
 ## How CETUS connects
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.0 · 2026-12-12
+
+- Install one Agent Skills package for multiple local clients with a dry run and protection against overwriting existing skills.
+- Reuse the same per-user SSH profile across installations. Refresh v2.0.0 profiles once with `configure`. A changed host key requires independent verification.
+- Document use from a terminal and clients without automatic skill discovery.
+
 ## 2.0.0 · 2026-12-12
 
 - Add separate Linux HPC and CETUS account settings, group host keys and isolated OpenSSH profiles.
