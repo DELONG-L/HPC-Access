@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.2.0 · 2026-12-14
+
+- Check CETUS directly on campus or through an active VPN before trying Linux HPC and then Windows TCP. CETUS-only profiles skip Linux.
+- Preserve v2.1.0 SSH profiles, pinned routes and node selection. No reconfiguration is required.
+- Shorten automatic direct connection attempts and allow more time for slow CETUS authentication and PBS queries.
+
 ## 2.1.0 · 2026-12-12
 
 - Install one Agent Skills package for multiple local clients with a dry run and protection against overwriting existing skills.

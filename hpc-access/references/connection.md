@@ -11,15 +11,15 @@ python3 scripts/cluster.py configure --hpc-user HPC_USER
 python3 scripts/cluster.py configure --cetus-user CETUS_USER --cetus-key ~/.ssh/MY_CETUS_KEY
 ```
 
-The second call keeps the HPC account. For the reverse case a CETUS-only profile starts at TCP. Use `--hpc-key PATH` for a nondefault HPC identity. If a shared device has a different Tailscale IPv4 address in the member's device list, use `--hpc-ip ADDRESS` or `--windows-ip ADDRESS` for that device only. These options preserve the original host identity. Existing profile data is local. Rerun `configure` with no arguments to refresh generated files after moving or updating the skill. Store personal changes outside the generated files. No group profile is required for the custom workflow below.
+The second call keeps the HPC account. A CETUS-only profile tries direct access first and skips Linux before trying Windows TCP. Use `--hpc-key PATH` for a nondefault HPC identity. If a shared device has a different Tailscale IPv4 address in the member's device list, use `--hpc-ip ADDRESS` or `--windows-ip ADDRESS` for that device only. These options preserve the original host identity. Existing profile data is local. Rerun `configure` with no arguments to refresh generated files if profile paths have changed. Existing v2.1.0 profiles work unchanged. Store personal changes outside the generated files. No group profile is required for the custom workflow below.
 
 ## Routes and checks
 
 | Path | Login01 | Login02 | Requirements |
 | --- | --- | --- | --- |
+| Campus or connected VPN | `cetus-direct` | `cetus-backup-direct` | CETUS identity, direct network access |
 | Linux jump | `cetus` | `cetus-backup` | HPC and CETUS SSH identities, Tailscale |
 | Windows TCP | `cetus-tcp` | `cetus-tcp-backup` | CETUS identity, Tailscale access to the relay |
-| Campus or connected VPN | `cetus-direct` | `cetus-backup-direct` | CETUS identity, direct network access |
 
 ```bash
 python3 scripts/cluster.py snapshot hpc
@@ -28,7 +28,9 @@ python3 scripts/cluster.py check cetus --route tcp --node 2
 python3 scripts/cluster.py job cetus 123.server
 ```
 
-Use `--route linux|tcp|direct` to pin a path. With a pinned route the default node is login01. Use `--node 2` for login02. An explicit node alone allows automatic transport selection for that node. The automatic selector retries only recognized transport errors before successful login. Unknown failures stop. Do not downgrade a host-key error to a connectivity issue.
+Try the rows in order, Login01 before Login02. Automatic direct checks use a 3-second SSH connection and handshake timeout per node. A CETUS probe can take up to 110 seconds overall per alias to allow for slow authentication and PBS queries. Stop if that limit expires. Never treat an ambiguous timeout as permission to try another route.
+
+Use `--route direct|linux|tcp` to pin a path. With a pinned route the default node is login01. Use `--node 2` for login02. An explicit node alone allows automatic transport selection for that node. The automatic selector retries only recognized transport errors before successful login. Unknown failures stop. Do not downgrade a host-key error to a connectivity issue.
 
 Checks use `probe.conf` with BatchMode on both SSH hops. A passphrase-protected identity needs the user's unlocked agent for noninteractive checks. If interactive login is required, the member can use their normal terminal with `ssh.conf`. The Windows TCP routes authenticate directly to the CETUS login hosts. They do not run an SSH jump check against Windows. On first configuration, the tool copies [the group host keys](../config/known_hosts) to the local profile. SSH uses the original destination’s HostKeyAlias. The tool checks the local copy against the package before probing and refuses to replace it if it changes. Confirm a changed key through a trusted administrator before updating the pins.
 

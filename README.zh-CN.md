@@ -48,11 +48,11 @@ python3 install.py --agent claude
 
 | 优先级 | 连接方式 | 主节点别名 | 备用节点别名 |
 | --- | --- | --- | --- |
-| 1 | 经 Tailscale 连接 Linux HPC 跳板 | `cetus` | `cetus-backup` |
-| 2 | 经 Tailscale 使用 Windows TCP 转发 | `cetus-tcp` | `cetus-tcp-backup` |
-| 3 | 校园网或已连接的学校 VPN | `cetus-direct` | `cetus-backup-direct` |
+| 1 | 校园网或已连接的学校 VPN | `cetus-direct` | `cetus-backup-direct` |
+| 2 | 经 Tailscale 连接 Linux HPC 跳板 | `cetus` | `cetus-backup` |
+| 3 | 经 Tailscale 使用 Windows TCP 转发 | `cetus-tcp` | `cetus-tcp-backup` |
 
-每条路径先检查主节点。只配置了 CETUS 时，技能从 Windows TCP 转发开始检查，无需 Windows 账户或跳板密钥。所有路径均使用本人的 CETUS 凭据。自动选择路径只进行只读检查。认证、主机密钥或调度器出错时会停止。明确指定路径后不会改走其他路径，也不会自动重提或迁移作业。
+每条路径先检查 Login01，再检查 Login02。直连使用当前网络，技能不会自动启动 VPN。只配置了 CETUS 账户时，直连不通就跳过 Linux，尝试 Windows TCP 转发，无需 Windows 账户或跳板密钥。所有路径均使用本人的 CETUS 凭据。自动选择路径只进行只读检查。认证、主机密钥或调度器出错时会停止。明确指定路径后不会改走其他路径，也不会自动重提或迁移作业。
 
 ## 命令行使用
 

@@ -48,11 +48,11 @@ Use your existing local SSH identity. For a nondefault key, give your agent the 
 
 | Priority | Path | Login01 alias | Login02 alias |
 | --- | --- | --- | --- |
-| 1 | Linux HPC over Tailscale | `cetus` | `cetus-backup` |
-| 2 | Windows TCP over Tailscale | `cetus-tcp` | `cetus-tcp-backup` |
-| 3 | Campus or an already connected VPN | `cetus-direct` | `cetus-backup-direct` |
+| 1 | Campus or an already connected VPN | `cetus-direct` | `cetus-backup-direct` |
+| 2 | Linux HPC over Tailscale | `cetus` | `cetus-backup` |
+| 3 | Windows TCP over Tailscale | `cetus-tcp` | `cetus-tcp-backup` |
 
-Each path checks the primary login node first. A CETUS-only profile starts with Windows TCP, which needs no Windows account or relay key. Every path authenticates to CETUS with your own credentials. Automatic selection uses read-only probes and stops on authentication, trust or scheduler errors. An explicit route stays fixed. No job is replayed or moved between clusters.
+Each path checks Login01 before Login02. Direct checks use the current network and never start a VPN. A CETUS-only profile skips Linux and tries Windows TCP if direct access is unreachable. Windows TCP requires no Windows account or relay key. Every path authenticates to CETUS with your own credentials. Automatic selection uses read-only probes and stops on authentication, trust or scheduler errors. An explicit route stays fixed. No job is replayed or moved between clusters.
 
 ## Command line
 
