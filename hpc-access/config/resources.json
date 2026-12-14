@@ -10,6 +10,7 @@
     "scheduler": "pbs",
     "queue": "cyber",
     "gpu": "H100 NVL",
+    "pi3": "100.99.116.118",
     "windows": "100.113.119.23",
     "login_nodes": [
       {"host": "hpc-login01.hpc.uts.edu.au", "tcp_port": 2221},

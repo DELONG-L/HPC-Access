@@ -30,7 +30,7 @@ python3 install.py --agent claude
 
 如果客户端不自动发现技能，让它读取仓库里的 `hpc-access/SKILL.md` 并按指引调用脚本，也可以直接使用下方命令行。Windows 上可用 `py -3` 替换 `python3`。集群作业脚本在远端使用 Bash。
 
-**从 v2.0.0 升级时**，先检查已有技能是否包含个人修改，确认后替换技能目录。用新版运行一次 `python3 hpc-access/scripts/cluster.py configure` 刷新本机配置。同一系统账户的多个客户端可复用该配置，切换客户端无需重新登记密钥。
+**从 v2.0 至 v2.2 升级到 v2.3.0 时**，先检查已有技能是否包含个人修改，确认后替换技能目录。用新版运行一次 `python3 hpc-access/scripts/cluster.py configure` 添加树莓派入口，沿用已有账户和密钥路径。同一系统账户的多个客户端可复用该配置，切换客户端无需重新登记密钥。
 
 ## 第一次使用
 
@@ -46,13 +46,14 @@ python3 install.py --agent claude
 
 ## CETUS 连接顺序
 
-| 优先级 | 连接方式 | 主节点别名 | 备用节点别名 |
+| 优先级 | 连接方式 | Login01 别名 | Login02 别名 |
 | --- | --- | --- | --- |
 | 1 | 校园网或已连接的学校 VPN | `cetus-direct` | `cetus-backup-direct` |
 | 2 | 经 Tailscale 连接 Linux HPC 跳板 | `cetus` | `cetus-backup` |
-| 3 | 经 Tailscale 使用 Windows TCP 转发 | `cetus-tcp` | `cetus-tcp-backup` |
+| 3 | 经 Tailscale 使用树莓派 UTS-pi3 转发 | `cetus-pi3` | `cetus-pi3-backup` |
+| 4 | 经 Tailscale 使用 Windows TCP 转发 | `cetus-tcp` | `cetus-tcp-backup` |
 
-每条路径先检查 Login01，再检查 Login02。直连使用当前网络，技能不会自动启动 VPN。只配置了 CETUS 账户时，直连不通就跳过 Linux，尝试 Windows TCP 转发，无需 Windows 账户或跳板密钥。所有路径均使用本人的 CETUS 凭据。自动选择路径只进行只读检查。认证、主机密钥或调度器出错时会停止。明确指定路径后不会改走其他路径，也不会自动重提或迁移作业。
+每条路径先检查 Login01，再检查 Login02。直连使用当前网络，技能不会自动启动 VPN。只配置了 CETUS 账户时，直连不通就跳过 Linux，先尝试树莓派，再尝试 Windows。两台设备都需要相应的 Tailscale 访问权限，无需跳板机账户或密钥。所有路径均使用本人的 CETUS 凭据。自动选择路径只进行只读检查。认证、主机密钥或调度器出错时会停止。明确指定路径后不会改走其他路径，也不会自动重提或迁移作业。
 
 ## 命令行使用
 
@@ -63,10 +64,12 @@ python3 hpc-access/scripts/cluster.py configure --hpc-user HPC_USER
 python3 hpc-access/scripts/cluster.py snapshot hpc
 python3 hpc-access/scripts/cluster.py configure --cetus-user CETUS_USER
 python3 hpc-access/scripts/cluster.py check cetus
+python3 hpc-access/scripts/cluster.py check cetus --route pi3
+python3 hpc-access/scripts/cluster.py check cetus --node 2
 python3 hpc-access/scripts/cluster.py check cetus --route tcp --node 2
 ```
 
-检查成功后，用返回的 `selected_alias` 连接。例如返回 `cetus-tcp` 时，执行 `ssh -F ~/.ssh/hpc-access/ssh.conf cetus-tcp`。移动或升级技能后，可单独运行 `configure` 刷新配置。[连接指南](hpc-access/references/connection.md)介绍了自定义密钥、共享设备地址、文件传输和旧版 `check_connection.sh` 接口。
+检查成功后，用返回的 `selected_alias` 连接。例如返回 `cetus-pi3` 时，执行 `ssh -F ~/.ssh/hpc-access/ssh.conf cetus-pi3`。移动或升级技能后，可单独运行 `configure` 刷新配置。[连接指南](hpc-access/references/connection.md)介绍了自定义密钥、共享设备地址、文件传输和旧版 `check_connection.sh` 接口。
 
 提交任务前请按[作业指南](hpc-access/references/run-lifecycle.md)核对队列规则和授权范围，清理临时目录前核实结果。可以运行 `python3 -m unittest discover -s tests -v` 执行本地模拟测试。
 

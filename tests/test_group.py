@@ -24,6 +24,8 @@ alias="${@: -2:1}"
 echo "$alias" >> "$CALLS"
 echo "$*" >> "$CALLS.args"
 case "$MODE" in
+  pi3) [[ "$alias" == cetus-pi3 ]] && exit 0;;
+  pi3auth) if [[ "$alias" == cetus-pi3 ]]; then echo 'Permission denied (publickey)' >&2; exit 255; fi;;
   failover) case "$alias" in cetus-tcp) exit 0;; esac;;
   offline) echo 'ssh: connect to host node port 22: Operation timed out' >&2; exit 255;;
   slow) echo 'Connection to host port 22 timed out' >&2; exit 255;;
@@ -71,7 +73,51 @@ exit 255
         self.assertNotIn("ProxyJump hpc", text)
         self.invoke("check", "cetus", "--route", "linux", ok=False)
         self.assertEqual(self.log.read_text().splitlines(),
-                         ["cetus-direct", "cetus-backup-direct", "cetus-tcp"])
+                         ["cetus-direct", "cetus-backup-direct",
+                          "cetus-pi3", "cetus-pi3-backup", "cetus-tcp"])
+
+    def test_pi_before_windows(self):
+        self.setup_both()
+        out = self.invoke("snapshot", "cetus", mode="pi3")
+        self.assertIn("selected_alias=cetus-pi3", out)
+        self.assertEqual(self.log.read_text().splitlines(),
+                         ["cetus-direct", "cetus-backup-direct", "cetus", "cetus-backup", "cetus-pi3"])
+
+    def test_cetus_only_pi_shared_address(self):
+        self.invoke("configure", "--cetus-user", "student", "--pi3-ip", "100.71.72.73")
+        self.invoke("configure")
+        self.invoke("check", "cetus", "--route", "pi3")
+        self.invoke("job", "cetus", "42.server", "--route", "pi3", "--node", "2")
+        self.assertEqual(self.log.read_text().splitlines(), ["cetus-pi3", "cetus-pi3-backup"])
+        config = (self.config / "probe.conf").read_text()
+        self.assertEqual(config.count("HostName 100.71.72.73"), 2)
+        self.assertEqual(config.count("HostName 100.113.119.23"), 2)
+        self.assertNotIn("ProxyJump hpc", config)
+        self.invoke("configure", "--pi3-ip", "192.168.1.1", ok=False)
+        self.assertEqual(config, (self.config / "probe.conf").read_text())
+
+    def test_pi_auth_stops(self):
+        self.setup_both()
+        self.invoke("check", "cetus", ok=False, mode="pi3auth")
+        self.assertEqual(self.log.read_text().splitlines()[-1], "cetus-pi3")
+
+    def test_refresh_legacy_profile(self):
+        self.invoke("configure", "--cetus-user", "student", "--windows-ip", "100.73.40.52")
+        files = ("profile.json", "known_hosts")
+        old = [(self.config / name).read_bytes() for name in files]
+        for name in ("probe.conf", "ssh.conf"):
+            path = self.config / name
+            text = path.read_text()
+            path.write_text(text[:text.index("Host cetus-pi3")] + text[text.index("Host *") :])
+        self.invoke("check", "cetus", ok=False)
+        self.assertFalse(self.log.exists())
+        self.invoke("configure")
+        self.assertEqual(old, [(self.config / name).read_bytes() for name in files])
+        for name in ("probe.conf", "ssh.conf"):
+            text = (self.config / name).read_text()
+            self.assertIn("Host cetus-pi3-backup", text)
+            self.assertIn("HostName 100.73.40.52", text)
+        self.invoke("check", "cetus", "--route", "pi3")
 
     def test_auto_order(self):
         self.setup_both()
@@ -85,7 +131,7 @@ exit 255
         self.invoke("check", "cetus", ok=False, mode="offline")
         self.assertEqual(self.log.read_text().splitlines(),
                          ["cetus-direct", "cetus-backup-direct", "cetus", "cetus-backup",
-                          "cetus-tcp", "cetus-tcp-backup"])
+                          "cetus-pi3", "cetus-pi3-backup", "cetus-tcp", "cetus-tcp-backup"])
 
     def test_direct_backup_after_early_reset(self):
         self.setup_both()
@@ -96,7 +142,7 @@ exit 255
         self.setup_both()
         self.invoke("job", "cetus", "45.server", "--node", "2", ok=False, mode="offline")
         self.assertEqual(self.log.read_text().splitlines(),
-                         ["cetus-backup-direct", "cetus-backup", "cetus-tcp-backup"])
+                         ["cetus-backup-direct", "cetus-backup", "cetus-pi3-backup", "cetus-tcp-backup"])
 
     def test_linux_before_tcp(self):
         self.setup_both()
@@ -147,11 +193,17 @@ exit 255
                 ("hpc", None, 22, 0), ("cetus", "hpc", 22, 1),
                 ("cetus-backup", "hpc", 22, 2), ("cetus-tcp", None, 2221, 1),
                 ("cetus-tcp-backup", None, 2222, 2), ("cetus-direct", None, 22, 1),
-                ("cetus-backup-direct", None, 22, 2)]:
+                ("cetus-backup-direct", None, 22, 2), ("cetus-pi3", None, 2221, 1),
+                ("cetus-pi3-backup", None, 2222, 2)]:
             out = subprocess.check_output(["ssh", "-G", "-F", self.config / "probe.conf", alias],
                                           text=True, stdin=subprocess.DEVNULL, stderr=subprocess.PIPE)
             cfg = dict(i.split(" ", 1) for i in out.splitlines() if " " in i)
             self.assertEqual(cfg.get("proxyjump", "none"), jump or "none")
+            if alias.startswith("cetus-pi3"):
+                self.assertEqual(cfg["hostname"], "100.99.116.118")
+            if alias.startswith("cetus-tcp"):
+                self.assertEqual(cfg["hostname"], "100.113.119.23")
+            self.assertIn(cfg["forwardagent"], ("no", "false"))
             self.assertEqual(cfg["user"], "student" if index else "alice")
             self.assertEqual(cfg["port"], str(port))
             self.assertEqual(cfg["hostkeyalias"], records[index].split()[0])

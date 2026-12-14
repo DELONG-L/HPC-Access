@@ -30,7 +30,7 @@ Add `--dry-run` to preview the destination. Reload skills or start a new session
 
 Without native skill discovery, point the agent to `hpc-access/SKILL.md` in the clone or use the CLI below. On Windows, substitute `py -3` for `python3` where needed. Job scripts run on the cluster using Bash.
 
-**When upgrading from v2.0.0**, review existing customizations before replacing your skill directory. Run `python3 hpc-access/scripts/cluster.py configure` once with the new version to refresh your profile. Different clients using the same OS account can then reuse that profile.
+**When upgrading to v2.3.0 from an earlier v2 release**, review existing customizations before replacing your skill directory. Run `python3 hpc-access/scripts/cluster.py configure` once with the new version to add the Pi aliases using your existing account and key settings. Different clients using the same OS account can then reuse that profile.
 
 ## First use
 
@@ -50,9 +50,10 @@ Use your existing local SSH identity. For a nondefault key, give your agent the 
 | --- | --- | --- | --- |
 | 1 | Campus or an already connected VPN | `cetus-direct` | `cetus-backup-direct` |
 | 2 | Linux HPC over Tailscale | `cetus` | `cetus-backup` |
-| 3 | Windows TCP over Tailscale | `cetus-tcp` | `cetus-tcp-backup` |
+| 3 | Raspberry Pi (UTS-pi3) over Tailscale | `cetus-pi3` | `cetus-pi3-backup` |
+| 4 | Windows TCP over Tailscale | `cetus-tcp` | `cetus-tcp-backup` |
 
-Each path checks Login01 before Login02. Direct checks use the current network and never start a VPN. A CETUS-only profile skips Linux and tries Windows TCP if direct access is unreachable. Windows TCP requires no Windows account or relay key. Every path authenticates to CETUS with your own credentials. Automatic selection uses read-only probes and stops on authentication, trust or scheduler errors. An explicit route stays fixed. No job is replayed or moved between clusters.
+Each path checks Login01 before Login02. Direct checks use the current network and never start a VPN. A CETUS-only profile skips Linux and tries the Pi before Windows. Each relay requires Tailscale access to that device. Neither requires a relay account or relay key. Every path authenticates to CETUS with your own credentials. Automatic selection uses read-only probes and stops on authentication, trust or scheduler errors. An explicit route stays fixed. No job is replayed or moved between clusters.
 
 ## Command line
 
@@ -63,10 +64,12 @@ python3 hpc-access/scripts/cluster.py configure --hpc-user HPC_USER
 python3 hpc-access/scripts/cluster.py snapshot hpc
 python3 hpc-access/scripts/cluster.py configure --cetus-user CETUS_USER
 python3 hpc-access/scripts/cluster.py check cetus
+python3 hpc-access/scripts/cluster.py check cetus --route pi3
+python3 hpc-access/scripts/cluster.py check cetus --node 2
 python3 hpc-access/scripts/cluster.py check cetus --route tcp --node 2
 ```
 
-After a successful check, use its `selected_alias` with the generated profile. For example, if the result is `cetus-tcp`, run `ssh -F ~/.ssh/hpc-access/ssh.conf cetus-tcp`. Run `configure` again without arguments after moving or updating the skill. The [connection guide](hpc-access/references/connection.md) covers custom keys, shared device addresses, transfers and the original `check_connection.sh` interface.
+After a successful check, use its `selected_alias` with the generated profile. For example, if the result is `cetus-pi3`, run `ssh -F ~/.ssh/hpc-access/ssh.conf cetus-pi3`. Run `configure` again without arguments after moving or updating the skill. The [connection guide](hpc-access/references/connection.md) covers custom keys, shared device addresses, transfers and the original `check_connection.sh` interface.
 
 For compute, follow the [group job workflow](hpc-access/references/run-lifecycle.md). Verify live queue rules, submit only within the user's scope, and check results before cleanup. To run the local mock tests use `python3 -m unittest discover -s tests -v`.
 

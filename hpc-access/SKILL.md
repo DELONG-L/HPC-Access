@@ -1,6 +1,6 @@
 ---
 name: hpc-access
-description: Use the group's Linux HPC (Slurm) and CETUS (PBS) for connection and resource checks, file transfers, authorized job submission, monitoring, recovery and results. Supports campus or VPN, Linux SSH jumps, Windows TCP forwarding, and existing personal Slurm or PBS aliases.
+description: Use the group's Linux HPC (Slurm) and CETUS (PBS) for connection and resource checks, file transfers, authorized job submission, monitoring, recovery and results. Supports campus or VPN, Linux SSH jumps, Raspberry Pi and Windows TCP forwarding, and existing personal Slurm or PBS aliases.
 ---
 
 # HPC Access
@@ -24,9 +24,9 @@ Respect the user's target and scope. Login, resource discovery and job submissio
 
 Run from this skill's directory. Read [connection.md](references/connection.md) on first use, when accounts change, for explicit routes or when a connection fails. Inspect existing settings first. Use the member's specified username and local identity path when known. Ask only for missing account information. Never request passwords, tokens or private key contents. Do not change global SSH settings.
 
-1. For authorized setup, run `python3 scripts/cluster.py configure` with just the accounts available. Later add a second account without replacing the first. The skill requires no Windows login.
+1. For authorized setup, run `python3 scripts/cluster.py configure` with just the accounts available. Later add a second account without replacing the first. When upgrading an existing CETUS profile to v2.3, run `python3 scripts/cluster.py configure` once without account arguments to refresh both SSH files. Preserve custom profiles and key pins. Neither TCP relay requires a relay login.
 2. Choose one read-only operation. Use `check hpc` or `check cetus` for access, `snapshot hpc` or `snapshot cetus` for resources, and `job BACKEND JOB_ID` for a specific job. Pass these arguments to `python3 scripts/cluster.py`. A snapshot is sufficient as a connection check.
-3. For CETUS, try the current campus or connected VPN path first, then Linux HPC if configured, then Windows TCP. Try login01 before login02 on each path. Explicit routes stay fixed. Stop on authentication, identity, access policy, configuration or scheduler errors. Never start a VPN or change host trust automatically.
+3. For CETUS, try the current campus or connected VPN path first, then Linux HPC if configured, then UTS-pi3 TCP, then Windows TCP. Try login01 before login02 on each path. Use `--route pi3` for the Pi and `--route tcp` for Windows. Explicit routes stay fixed. Use `--node 2` only when Login02 is requested. Stop on authentication, identity, access policy, configuration or scheduler errors. Never start a VPN or change host trust automatically.
 4. Report the successful `selected_alias` and use it with the generated `ssh.conf` for subsequent SSH and transfers. Never redirect existing work to another cluster, repeat a submission on a second route or assume a disconnected job failed.
 
 ## Run and recover

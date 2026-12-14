@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.3.0 · 2026-12-14
+
+- Add UTS-pi3 as a CETUS TCP relay after Linux HPC and before Windows. Campus or an active VPN remains first. Each path starts with Login01.
+- Select the Pi with `--route pi3`. Keep `--route tcp` for Windows. Use `--node 2` to restrict a check to Login02.
+- Run `python3 hpc-access/scripts/cluster.py configure` once to refresh existing CETUS profiles. The optional `--pi3-ip` setting handles a different shared device address.
+
 ## 2.2.0 · 2026-12-14
 
 - Check CETUS directly on campus or through an active VPN before trying Linux HPC and then Windows TCP. CETUS-only profiles skip Linux.
